@@ -2,11 +2,20 @@
 <resources>
     <string name="app_name">Clean Home</string>
     <string name="service_name">Clean Home button</string>
-    <string name="service_info">Opens Clean Home when Amazon\'s home screen appears. It only receives events from Amazon\'s home screen and cannot read screen content.</string>
+    <string name="service_info">Opens Clean Home when Amazon\'s home screen appears, and covers that screen while it loads. It only receives events from Amazon\'s home screen and cannot read screen content.</string>
     <style name="Home" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:colorAccent">#FFFFFF</item>
+    </style>
+    <style name="Panel" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:windowMinWidthMajor">0dp</item>
+        <item name="android:windowMinWidthMinor">0dp</item>
     </style>
 </resources>

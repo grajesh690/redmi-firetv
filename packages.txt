@@ -9,7 +9,6 @@ com.amazon.bueller.music
 com.amazon.gamehub
 com.android.printspooler
 com.android.bips
-com.amazon.vizzini
 com.amazon.alexamediaplayer.runtime.ftv
 com.amazon.tahoe
 com.amazon.cloud9

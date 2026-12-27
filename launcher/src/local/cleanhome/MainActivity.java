@@ -1,29 +1,24 @@
 package local.cleanhome;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.widget.FrameLayout;
 import android.widget.GridLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextClock;
@@ -39,7 +34,9 @@ import java.util.List;
 import java.util.Set;
 
 public class MainActivity extends Activity {
-    private static final int COLUMNS = 5, TILE_W = 160, TILE_H = 90, GAP = 16, SIDE = 48;
+    private static final int COLUMNS = 5, TILE_W = 160, TILE_H = 90, GAP = 16, SIDE = 48, EDGE = Card.RING_SPACE;
+    /** Its banner is only small text, so show the icon and name instead, like the Appstore. */
+    private static final String AIRPLAY = "com.apple.airplay.amazon.airplay";
     private static final String AMAZON_LAUNCHER = "com.amazon.tv.launcher";
 
     private static final List<String> DEFAULT_ORDER = Arrays.asList(
@@ -51,10 +48,14 @@ public class MainActivity extends Activity {
             "com.amazon.firebat", "com.amazon.firetv.youtube", "com.apple.airplay.amazon.airplay",
             "com.amazon.venezia", "com.amazon.cloud9"));
 
+    /** Read by HomeService, which runs on the same thread. */
+    static boolean inFront;
+
     private SharedPreferences prefs;
     private PackageManager pm;
     private ScrollView scroll;
-    private GridLayout grid, controls;
+    private GridLayout grid;
+    private Panel panel;
     private List<String> shown = new ArrayList<>();
 
     @Override protected void onCreate(Bundle state) {
@@ -64,32 +65,44 @@ public class MainActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(SIDE), dp(36), dp(SIDE), dp(40));
+        page.setPadding(dp(SIDE - EDGE), dp(36), dp(SIDE - EDGE), dp(40));
         page.setClipChildren(false);
         page.setClipToPadding(false);
-        page.addView(clock("h:mm", "HH:mm", 54, Typeface.create("sans-serif-light", Typeface.NORMAL), 1f));
-        page.addView(clock("EEEE, d MMMM", "EEEE, d MMMM", 16, Typeface.DEFAULT, 0.7f));
-        grid = grid(dp(28));
-        controls = grid(dp(14));
-        page.addView(grid);
-        page.addView(controls);
+        page.addView(header());
+        grid = new GridLayout(this);
+        grid.setColumnCount(COLUMNS);
+        grid.setClipChildren(false);
+        grid.setClipToPadding(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(28 - EDGE);
+        lp.rightMargin = -dp(GAP - 2 * EDGE);
+        page.addView(grid, lp);
 
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.addView(page);
-        GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {0xFF2B3A5E, 0xFF1A2036, 0xFF0B0D15});
-        getWindow().getDecorView().setBackground(sky);
+        getWindow().getDecorView().setBackground(sky());
         setContentView(scroll);
-        buildControls();
     }
 
     @Override protected void onResume() {
         super.onResume();
         List<String> now = loadApps();
         if (!now.equals(shown)) showApps(now, null);
+        inFront = true;
+        HomeService.arrived();
+    }
+
+    @Override protected void onPause() {
+        inFront = false;
+        super.onPause();
+    }
+
+    @Override protected void onStop() {
+        if (panel != null) panel.dismiss();
+        super.onStop();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -154,32 +167,36 @@ public class MainActivity extends Activity {
             Intent i = launchIntent(pkg);
             if (i != null && i.getComponent() != null) banner = pm.getActivityBanner(i.getComponent());
             if (banner == null) banner = pm.getApplicationBanner(info);
+            if (pkg.equals(AIRPLAY)) banner = null;
             if (banner == null) icon = info.loadIcon(pm);
         } catch (PackageManager.NameNotFoundException e) {
             return null;
         }
-        View tile = tile(name, banner, icon, TILE_H);
+        View tile = tile(name, banner, icon);
         tile.setOnClickListener(v -> open(launchIntent(pkg), name));
         tile.setOnLongClickListener(v -> { appMenu(pkg, name); return true; });
         return tile;
     }
 
     private void appMenu(final String pkg, String name) {
-        final List<String> labels = new ArrayList<>();
-        final List<Runnable> actions = new ArrayList<>();
         final int at = shown.indexOf(pkg);
+        Panel p = panel(name);
         if (at > 0) {
-            labels.add("Move to front"); actions.add(() -> move(pkg, 0));
-            labels.add("Move left"); actions.add(() -> move(pkg, at - 1));
+            p.add("Move to front", 0, () -> move(pkg, 0));
+            p.add("Move left", 0, () -> move(pkg, at - 1));
         }
-        if (at < shown.size() - 1) { labels.add("Move right"); actions.add(() -> move(pkg, at + 1)); }
-        if (shown.size() > 1) { labels.add("Hide"); actions.add(() -> hide(pkg)); }
-        if (!hidden().isEmpty()) {
-            labels.add("Show hidden apps");
-            actions.add(() -> { prefs.edit().remove("hidden").apply(); showApps(loadApps(), pkg); });
-        }
-        new AlertDialog.Builder(this).setTitle(name)
-                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run()).show();
+        if (at < shown.size() - 1) p.add("Move right", 0, () -> move(pkg, at + 1));
+        if (shown.size() > 1) p.add("Hide", 0, () -> hide(pkg));
+        if (!hidden().isEmpty()) p.add("Show hidden apps", 0, () -> {
+            prefs.edit().remove("hidden").apply();
+            showApps(loadApps(), pkg);
+        });
+        p.show();
+    }
+
+    private Panel panel(String title) {
+        if (panel != null) panel.dismiss();
+        return panel = new Panel(this, title);
     }
 
     private void move(String pkg, int to) {
@@ -199,38 +216,74 @@ public class MainActivity extends Activity {
 
     // ---- Settings, Amazon home ----
 
-    private void buildControls() {
-        View settings = tile("Settings", null, getDrawable(R.drawable.ic_settings), 56);
-        settings.setOnClickListener(v -> settingsMenu());
-        controls.addView(settings);
-        View amazon = tile("Fire TV home", null, getDrawable(R.drawable.ic_home), 56);
-        amazon.setOnClickListener(v -> openAmazon(new Intent().setComponent(new ComponentName(AMAZON_LAUNCHER,
-                AMAZON_LAUNCHER + ".ui.HomeActivity_vNext")), "Fire TV home"));
-        controls.addView(amazon);
+    /** The clock on the left, Settings and Fire TV home on the right. */
+    private View header() {
+        LinearLayout time = new LinearLayout(this);
+        time.setOrientation(LinearLayout.VERTICAL);
+        time.addView(clock("h:mm", "HH:mm", 54, Typeface.create("sans-serif-light", Typeface.NORMAL), 1f));
+        time.addView(clock("EEEE, d MMMM", "EEEE, d MMMM", 16, Typeface.DEFAULT, 0.7f));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(EDGE), 0, dp(EDGE), 0);
+        row.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(chip("Settings", R.drawable.ic_settings, this::settingsMenu));
+        row.addView(chip("Fire TV", R.drawable.ic_home, () -> openAmazon(new Intent().setComponent(
+                new ComponentName(AMAZON_LAUNCHER, AMAZON_LAUNCHER + ".ui.HomeActivity_vNext")), "Fire TV home")));
+        return row;
+    }
+
+    private View chip(String name, int icon, Runnable action) {
+        final TextView c = new TextView(this);
+        c.setText(name);
+        c.setTextSize(14);
+        c.setTextColor(Color.WHITE);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(14), 0, dp(16), 0);
+        c.setFocusable(true);
+        c.setClickable(true);
+        c.setDefaultFocusHighlightEnabled(false);
+        Drawable d = getDrawable(icon);
+        d.setBounds(0, 0, dp(18), dp(18));
+        c.setCompoundDrawablesRelative(d, null, null, null);
+        c.setCompoundDrawablePadding(dp(8));
+        final GradientDrawable back = new GradientDrawable();
+        back.setCornerRadius(dp(18));
+        back.setColor(0xFF39415A);
+        c.setBackground(back);
+        c.setOnFocusChangeListener((v, focused) -> {
+            back.setColor(focused ? Color.WHITE : 0xFF39415A);
+            c.setTextColor(focused ? 0xFF171D31 : Color.WHITE);
+            c.setCompoundDrawableTintList(ColorStateList.valueOf(focused ? 0xFF171D31 : Color.WHITE));
+        });
+        c.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+        lp.leftMargin = dp(10);
+        c.setLayoutParams(lp);
+        return c;
     }
 
     /** Fire OS keeps its settings list inside Amazon's home screen, so link to the pages it
      *  lets other apps open. Display, sound, inputs, preferences and account are restricted to Amazon apps. */
     private void settingsMenu() {
-        final String[][] pages = {
-                {"Network", "network.NetworkActivity"},
-                {"Apps", "applications.ApplicationsActivity"},
-                {"Remotes & Bluetooth", "controllers_bluetooth_devices.ControllersAndBluetoothActivity"},
-                {"Device & Software", "device.DeviceActivity"},
-                {"All settings (display, sound, inputs\u2026)", null}};
-        String[] labels = new String[pages.length];
-        for (int i = 0; i < pages.length; i++) labels[i] = pages[i][0];
-        new AlertDialog.Builder(this).setTitle("Settings").setItems(labels, (d, which) -> {
-            String page = pages[which][1];
-            if (page == null) openAmazon(new Intent(Settings.ACTION_SETTINGS), "Settings");
-            else open(new Intent().setComponent(new ComponentName("com.amazon.tv.settings.v2",
-                    "com.amazon.tv.settings.v2.tv." + page)), labels[which]);
-        }).show();
+        Panel p = panel("Settings");
+        addPage(p, "Network", R.drawable.ic_network, "network.NetworkActivity");
+        addPage(p, "Apps", R.drawable.ic_apps, "applications.ApplicationsActivity");
+        addPage(p, "Remotes & Bluetooth", R.drawable.ic_bluetooth,
+                "controllers_bluetooth_devices.ControllersAndBluetoothActivity");
+        addPage(p, "Device & Software", R.drawable.ic_tv, "device.DeviceActivity");
+        p.add("Display, sound, inputs\u2026", R.drawable.ic_more,
+                () -> openAmazon(new Intent(Settings.ACTION_SETTINGS), "Settings"));
+        p.show();
+    }
+
+    private void addPage(Panel p, String label, int icon, String page) {
+        p.add(label, icon, () -> open(new Intent().setComponent(new ComponentName("com.amazon.tv.settings.v2",
+                "com.amazon.tv.settings.v2.tv." + page)), label));
     }
 
     /** Opens something that lives in Amazon's home screen without being sent straight back. */
     private void openAmazon(Intent i, String name) {
-        HomeService.allowAmazonUntil = SystemClock.elapsedRealtime() + 6000;
+        HomeService.allowAmazon(6000);
         open(i, name);
     }
 
@@ -244,7 +297,13 @@ public class MainActivity extends Activity {
 
     // ---- Views ----
 
-    private View tile(String name, Drawable banner, Drawable icon, int height) {
+    /** The background, also used by HomeService's cover so the two blend. */
+    static Drawable sky() {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {0xFF2B3A5E, 0xFF1A2036, 0xFF0B0D15});
+    }
+
+    private View tile(String name, Drawable banner, Drawable icon) {
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setFocusable(true);
@@ -253,58 +312,34 @@ public class MainActivity extends Activity {
         box.setContentDescription(name);
         box.setDefaultFocusHighlightEnabled(false);
 
-        final FrameLayout card = new FrameLayout(this);
-        card.setBackgroundColor(0xFF39415A);
-        card.setOutlineProvider(new Rounded(dp(10)));
-        card.setClipToOutline(true);
-        ImageView image = new ImageView(this);
-        if (banner != null) {
-            image.setImageDrawable(banner);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            card.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        } else {
-            image.setImageDrawable(icon);
-            int s = dp(height > 60 ? 52 : 26);
-            card.addView(image, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
-        }
-        box.addView(card, new LinearLayout.LayoutParams(dp(TILE_W), dp(height)));
+        final int width = dp(TILE_W + 2 * EDGE);
+        final Card card = new Card(this, name, banner, icon, TILE_W, TILE_H);
+        box.addView(card, new LinearLayout.LayoutParams(width, dp(TILE_H + 2 * EDGE)));
 
+        // Only the selected app shows its name. Without a banner the card already has it.
         final TextView label = new TextView(this);
-        label.setText(name);
+        if (banner != null) label.setText(name);
         label.setTextSize(13);
         label.setTextColor(Color.WHITE);
-        label.setAlpha(0.6f);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(9);
+        label.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
         box.addView(label, lp);
 
         box.setOnFocusChangeListener((v, focused) -> {
-            card.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f)
-                    .translationZ(focused ? dp(14) : 0).setDuration(160).start();
-            if (banner == null) card.setBackgroundColor(focused ? 0xFF6B7AA6 : 0xFF39415A);
-            label.animate().alpha(focused ? 1f : 0.6f).translationY(focused ? dp(3) : 0).setDuration(160).start();
+            card.select(focused);
+            card.animate().scaleX(focused ? 1.06f : 1f).scaleY(focused ? 1.06f : 1f).setDuration(140).start();
+            label.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
         });
 
         GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
-        gp.width = dp(TILE_W);
-        gp.setMargins(0, 0, dp(GAP), dp(18));
+        gp.width = width;
+        gp.setMargins(0, 0, dp(GAP - 2 * EDGE), dp(10));
         box.setLayoutParams(gp);
         return box;
-    }
-
-    private GridLayout grid(int top) {
-        GridLayout g = new GridLayout(this);
-        g.setColumnCount(COLUMNS);
-        g.setClipChildren(false);
-        g.setClipToPadding(false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = top;
-        lp.rightMargin = -dp(GAP);
-        g.setLayoutParams(lp);
-        return g;
     }
 
     private TextClock clock(String f12, String f24, int size, Typeface face, float alpha) {
@@ -320,13 +355,4 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    /** Named, static class: the SDK's d8 fails on anonymous classes compiled by Java 21. */
-    private static final class Rounded extends ViewOutlineProvider {
-        private final int radius;
-        Rounded(int radius) { this.radius = radius; }
-        @Override public void getOutline(View v, Outline o) {
-            o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
-        }
-    }
 }

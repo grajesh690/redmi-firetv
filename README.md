@@ -15,10 +15,9 @@ while read -r p; do adb -s <tv-ip>:5555 shell pm disable-user --user 0 "$p" </de
 
 Check the list first. It includes Spotify, the Silk browser, Amazon Kids and Amazon Photos, which you may use.
 
-On the test TV, two packages stayed on:
+On the test TV, `com.amazon.ftvads.deeplinking` stayed on because Fire OS protects it.
 
-- `com.amazon.vizzini` (Alexa): Fire OS turns it back on at restart.
-- `com.amazon.ftvads.deeplinking`: protected by Fire OS.
+Don't disable Alexa (`com.amazon.vizzini`). Fire OS turns it back on at restart, and the [dumbtv](https://github.com/humblemuzzu/dumbtv) project reports that disabling it can leave an "Unable to Detect Your Remote" message on screen that can't be dismissed.
 
 Optional settings used on the test TV:
 
@@ -31,7 +30,22 @@ adb shell settings put secure screensaver_enabled 0
 
 With the screensaver off, the TV sleeps after 5 idle minutes.
 
-To undo all of this, run `./undo.sh <tv-ip>` and restart the TV.
+### Limit idle apps
+
+**Not yet tested on a TV.** `./limit-apps.sh <tv-ip>` keeps up to 8 idle apps in memory instead of 32. This frees memory, but apps you used recently may reopen more slowly. Add a number to try another limit, for example `./limit-apps.sh <tv-ip> 12`.
+
+### Block Fire OS updates
+
+**Not yet tested on a TV.** An update could undo the debloat or break Clean Home. Blocking updates also blocks security fixes, so turn off ADB when you don't need it.
+
+1. On your router, block the servers in `update-servers.txt` by DNS or domain name. This is the part that stops updates. Unblock them before a factory reset, because setup may need them.
+2. Run `./block-updates.sh <tv-ip>`. It turns off the updater packages Fire OS allows, then checks whether the TV can still find each server. It only recognises DNS blocking.
+
+Amazon can change its update servers, so run the script again from time to time.
+
+### Undo
+
+To undo all of the above, run `./undo.sh <tv-ip>` and restart the TV. Remove the router block separately.
 
 ## Clean Home
 
@@ -43,10 +57,12 @@ To undo all of this, run `./undo.sh <tv-ip>` and restart the TV.
 |---|---|
 | ![Settings menu with Network, Apps, Bluetooth, Device and All settings](screenshots/settings.png) | ![Tile menu with Move to front, Move left, Move right and Hide](screenshots/tile-menu.png) |
 
+The screenshots show version 1.0. Version 1.2 adds a white ring around the selected tile, side menus in the same style, and small Settings and Fire TV buttons at the top right. Only the selected app shows its name. **Version 1.2 is not yet tested on a TV.**
+
 - Hold OK on a tile to move or hide it.
 - The Home button uses an accessibility service. It only receives events from Amazon's home screen and can't read screen content.
-- Amazon's home screen shows briefly before Clean Home opens, usually for 1 to 2 seconds.
-- HDMI inputs and the display and sound settings are only available through **All settings**, because Fire OS restricts them to Amazon apps.
+- In version 1.0, Amazon's home screen shows for about 2 to 3 seconds before Clean Home opens. Since version 1.1, it is hidden behind a plain background for up to 3 seconds while Clean Home loads.
+- HDMI inputs and the display and sound settings are only available through **Settings > Display, sound, inputs…**, because Fire OS restricts them to Amazon apps.
 
 ### Build
 
@@ -77,4 +93,4 @@ To remove it, run `./launcher/remove-launcher.sh <tv-ip>`. This also turns off a
 
 ---
 
-Not affiliated with Amazon or Xiaomi.
+Menu icons are from Google's [Material Icons](https://github.com/google/material-design-icons) (Apache 2.0). Not affiliated with Amazon or Xiaomi.

@@ -1,0 +1,6 @@
+softwareupdates.amazon.com
+updates.amazon.com
+distro-download.amazon.com
+amzdigital-a.akamaihd.net
+amzdigitaldownloads.edgesuite.net
+dubri19p4y5b.cloudfront.net
