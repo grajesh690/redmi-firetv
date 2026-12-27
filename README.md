@@ -37,6 +37,12 @@ To undo all of this, run `./undo.sh <tv-ip>` and restart the TV.
 
 `launcher/` is a launcher with a clock, app tiles and a short settings menu. It has no ads, libraries, permissions or internet access.
 
+![Clean Home on the TV, with a clock and a grid of app tiles](screenshots/home.png)
+
+| Settings menu | Hold OK on a tile |
+|---|---|
+| ![Settings menu with Network, Apps, Bluetooth, Device and All settings](screenshots/settings.png) | ![Tile menu with Move to front, Move left, Move right and Hide](screenshots/tile-menu.png) |
+
 - Hold OK on a tile to move or hide it.
 - The Home button uses an accessibility service. It only receives events from Amazon's home screen and can't read screen content.
 - Amazon's home screen shows briefly before Clean Home opens, usually for 1 to 2 seconds.
@@ -55,7 +61,7 @@ Using them means accepting the [Android SDK licence](https://developer.android.c
 ./launcher/build.sh
 ```
 
-The first build creates `launcher/signing.keystore`. Keep a copy, because updates must be signed with the same key.
+Builds are signed with `launcher/signing.keystore`, which is included so that updates install over the existing app. Before making this repo public, or if you are building your own copy, delete that file and the build will create a new key. An app signed with a new key only installs after the old one is removed.
 
 ### Install
 

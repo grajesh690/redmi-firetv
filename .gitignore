@@ -3,9 +3,6 @@ backup-*/
 audit-*/
 analysis/
 
-# Signing key for Clean Home. Keep it safe locally, never publish it.
-*.keystore
-
 # Google's build tools (downloaded separately) and build output
 launcher/sdk/
 launcher/build/
