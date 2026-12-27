@@ -48,9 +48,6 @@ public class MainActivity extends Activity {
             "com.amazon.firebat", "com.amazon.firetv.youtube", "com.apple.airplay.amazon.airplay",
             "com.amazon.venezia", "com.amazon.cloud9"));
 
-    /** Read by HomeService, which runs on the same thread. */
-    static boolean inFront;
-
     private SharedPreferences prefs;
     private PackageManager pm;
     private ScrollView scroll;
@@ -91,13 +88,6 @@ public class MainActivity extends Activity {
         super.onResume();
         List<String> now = loadApps();
         if (!now.equals(shown)) showApps(now, null);
-        inFront = true;
-        HomeService.arrived();
-    }
-
-    @Override protected void onPause() {
-        inFront = false;
-        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -297,8 +287,7 @@ public class MainActivity extends Activity {
 
     // ---- Views ----
 
-    /** The background, also used by HomeService's cover so the two blend. */
-    static Drawable sky() {
+    private static Drawable sky() {
         return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[] {0xFF2B3A5E, 0xFF1A2036, 0xFF0B0D15});
     }

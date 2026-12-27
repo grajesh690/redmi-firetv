@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.cleanhome" android:versionCode="1" android:versionName="1.2">
+    package="local.cleanhome" android:versionCode="1" android:versionName="1.3">
     <!-- versionCode stays 1 so that an older build can be reinstalled over a newer one. -->
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
     <!-- Deliberately no permissions: no internet, no storage, no usage access. -->

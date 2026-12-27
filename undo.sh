@@ -19,6 +19,11 @@ limit="$(tv settings get global activity_manager_constants)"
 if [[ "$limit" =~ ^max_cached_processes=[0-9]+$ ]]; then tv settings delete global activity_manager_constants
 elif [ -n "$limit" ] && [ "$limit" != null ]; then echo "Left alone, not set by limit-apps.sh: activity_manager_constants=$limit"; fi
 
+# The NextDNS setting that blocks updates.
+if [[ "$(tv settings get global private_dns_specifier)" == *.dns.nextdns.io ]]; then
+  tv 'settings delete global private_dns_mode; settings delete global private_dns_specifier'
+fi
+
 off="$(tv pm list packages -d)"
 while read -r p; do
   [ -n "$p" ] && grep -qx "package:$p" <<<"$off" && echo "STILL OFF: $p"
